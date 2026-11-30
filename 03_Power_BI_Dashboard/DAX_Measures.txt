@@ -1,0 +1,215 @@
+E-COMMERCE & SUPPLY CHAIN ANALYTICS
+SWYNEX Technologies | Data Analyst Internship | Task 3
+DAX calculation reference — 37 measures
+
+Source: formulas developed during the project; not extracted from or executed against the compressed PBIX semantic model. The saved report references the measure home table named Measure. Create measures individually in Power BI. The two discount columns and disconnected table are not counted as measures.
+
+==================== 1. EXECUTIVE KPIs ====================
+
+-- 01 | Gross Sales
+Gross Sales = SUM(Fact_Supply_Chain[sales])
+
+-- 02 | Net Sales
+Net Sales = SUM(Fact_Supply_Chain[order_item_total])
+
+-- 03 | Total Profit
+Total Profit = SUM(Fact_Supply_Chain[order_profit_per_order])
+
+-- 04 | Total Discount
+Total Discount = SUM(Fact_Supply_Chain[order_item_discount])
+
+-- 05 | Total Orders
+Total Orders = DISTINCTCOUNT(Fact_Supply_Chain[order_id])
+
+-- 06 | Total Customers
+Total Customers = DISTINCTCOUNT(Fact_Supply_Chain[customer_id])
+
+-- 07 | Total Quantity
+Total Quantity = SUM(Fact_Supply_Chain[order_item_quantity])
+
+-- 08 | Profit Margin
+Profit Margin = DIVIDE([Total Profit], [Net Sales], 0)
+
+-- 09 | Average Order Value
+Average Order Value = DIVIDE([Net Sales], [Total Orders], 0)
+
+-- 10 | Total Products
+Total Products = DISTINCTCOUNT(Fact_Supply_Chain[product_card_id])
+
+==================== 2. TIME INTELLIGENCE ====================
+
+-- 11 | Previous Year Sales
+Previous Year Sales =
+CALCULATE([Net Sales], SAMEPERIODLASTYEAR(Dim_Date[Date]))
+
+-- 12 | YoY Sales Growth %
+YoY Sales Growth % =
+DIVIDE([Net Sales] - [Previous Year Sales], [Previous Year Sales])
+
+-- 13 | Previous Month Sales
+Previous Month Sales =
+CALCULATE([Net Sales], DATEADD(Dim_Date[Date], -1, MONTH))
+
+-- 14 | MoM Sales Growth %
+MoM Sales Growth % =
+DIVIDE([Net Sales] - [Previous Month Sales], [Previous Month Sales])
+
+-- 15 | YTD Sales
+YTD Sales = TOTALYTD([Net Sales], Dim_Date[Date])
+
+-- 16 | YTD Profit
+YTD Profit = TOTALYTD([Total Profit], Dim_Date[Date])
+
+Note: restrict comparisons to equivalent periods with data; 2018 contains only January orders. The calendar extends through December 2018.
+
+==================== 3. CUSTOMER ANALYSIS ====================
+
+-- 17 | Repeat Customers
+Repeat Customers =
+COUNTROWS(
+    FILTER(VALUES(Fact_Supply_Chain[customer_id]), CALCULATE([Total Orders]) > 1)
+)
+
+-- 18 | One-Time Customers
+One-Time Customers =
+COUNTROWS(
+    FILTER(VALUES(Fact_Supply_Chain[customer_id]), CALCULATE([Total Orders]) = 1)
+)
+
+-- 19 | Repeat Customer Rate
+Repeat Customer Rate = DIVIDE([Repeat Customers], [Total Customers], 0)
+
+-- 20 | Average Orders per Customer
+Average Orders per Customer = DIVIDE([Total Orders], [Total Customers], 0)
+
+-- 21 | Average Sales per Customer
+Average Sales per Customer = DIVIDE([Net Sales], [Total Customers], 0)
+
+==================== 4. PRODUCT AND PROFITABILITY ====================
+
+-- 22 | Loss-Making Products
+Loss-Making Products =
+COUNTROWS(
+    FILTER(VALUES(Dim_Product[product_card_id]), CALCULATE([Total Profit]) < 0)
+)
+
+-- 23 | Profitable Products
+Profitable Products =
+COUNTROWS(
+    FILTER(VALUES(Dim_Product[product_card_id]), CALCULATE([Total Profit]) > 0)
+)
+
+-- 24 | Average Discount Rate
+Average Discount Rate = AVERAGE(Fact_Supply_Chain[order_item_discount_rate])
+
+-- 25 | Effective Discount Rate
+Effective Discount Rate = DIVIDE([Total Discount], [Gross Sales], 0)
+
+==================== 5. SHIPPING AND VALIDATION ====================
+
+-- 26 | Late Orders
+Late Orders =
+CALCULATE([Total Orders], Fact_Supply_Chain[delivery_status] = "Late delivery")
+
+-- 27 | On-Time Orders
+On-Time Orders =
+CALCULATE([Total Orders], Fact_Supply_Chain[delivery_status] = "Shipping on time")
+
+-- 28 | Early Orders
+Early Orders =
+CALCULATE([Total Orders], Fact_Supply_Chain[delivery_status] = "Advance shipping")
+
+-- 29 | Canceled Shipments
+Canceled Shipments =
+CALCULATE([Total Orders], Fact_Supply_Chain[delivery_status] = "Shipping canceled")
+
+-- 30 | Late Order Rate
+Late Order Rate = DIVIDE([Late Orders], [Total Orders], 0)
+
+-- 31 | On-Time or Early Delivery Rate
+On-Time or Early Delivery Rate =
+DIVIDE([On-Time Orders] + [Early Orders], [Total Orders], 0)
+
+-- 32 | Shipment Cancellation Rate
+Shipment Cancellation Rate = DIVIDE([Canceled Shipments], [Total Orders], 0)
+
+-- 33 | Average Actual Shipping Days
+Average Actual Shipping Days =
+AVERAGEX(
+    VALUES(Fact_Supply_Chain[order_id]),
+    CALCULATE(MAX(Fact_Supply_Chain[actual_shipping_days]))
+)
+
+-- 34 | Average Scheduled Shipping Days
+Average Scheduled Shipping Days =
+AVERAGEX(
+    VALUES(Fact_Supply_Chain[order_id]),
+    CALCULATE(MAX(Fact_Supply_Chain[scheduled_shipping_days]))
+)
+
+-- 35 | Average Shipping Delay
+Average Shipping Delay = [Average Actual Shipping Days] - [Average Scheduled Shipping Days]
+
+-- 36 | Inconsistent Shipping Orders
+Inconsistent Shipping Orders =
+COALESCE(
+    COUNTROWS(
+        FILTER(
+            VALUES(Fact_Supply_Chain[order_id]),
+            CALCULATE(DISTINCTCOUNT(Fact_Supply_Chain[delivery_status])) > 1 ||
+            CALCULATE(DISTINCTCOUNT(Fact_Supply_Chain[actual_shipping_days])) > 1 ||
+            CALCULATE(DISTINCTCOUNT(Fact_Supply_Chain[scheduled_shipping_days])) > 1
+        )
+    ),
+    0
+)
+
+==================== 6. CUSTOMER TYPE VISUAL ====================
+
+-- Disconnected calculated table (Modeling > New table)
+Customer_Type =
+DATATABLE(
+    "Customer Type", STRING,
+    {{"Repeat Customers"}, {"One-Time Customers"}}
+)
+
+-- 37 | Customer Type Count
+Customer Type Count =
+SWITCH(
+    SELECTEDVALUE(Customer_Type[Customer Type]),
+    "Repeat Customers", [Repeat Customers],
+    "One-Time Customers", [One-Time Customers],
+    [Total Customers]
+)
+
+==================== 7. CALCULATED COLUMNS ====================
+
+-- Fact_Supply_Chain: New column
+Discount Group =
+SWITCH(
+    TRUE(),
+    Fact_Supply_Chain[order_item_discount_rate] = 0, "No Discount",
+    Fact_Supply_Chain[order_item_discount_rate] <= 0.10, "1-10%",
+    Fact_Supply_Chain[order_item_discount_rate] <= 0.20, "11-20%",
+    "Above 20%"
+)
+
+Discount Group Sort =
+SWITCH(
+    Fact_Supply_Chain[Discount Group],
+    "No Discount", 1,
+    "1-10%", 2,
+    "11-20%", 3,
+    "Above 20%", 4
+)
+
+Sort Discount Group by Discount Group Sort. Source discount rates were validated during cleaning. Format rates and profit margin as percentages (two decimals); do not multiply by 100. Format counts as whole numbers and other numeric measures to two decimals.
+
+==================== 8. MODEL AND FILTER NOTES ====================
+
+- Mark Dim_Date[Date] as the date column, and use the active order_date_key relationship.
+- Measures use all recorded order statuses, including cancellations.
+- Repeat customers are defined within the selected filter context.
+- Delivery status measures 26–29 can replace a direct filter on delivery_status. If status-click cross-filtering is required, test using KEEPFILTERS around the status condition, or disable the inappropriate chart-to-card interaction. This is a suggested future adjustment, not a claim that the PBIX was modified.
+- The disconnected Customer_Type table cannot directly cross-filter fact rows. Its measure responds to normal dimension slicers.
+- Check precise stored measure names and expressions in Power BI before reusing this reference as an exact model backup.
